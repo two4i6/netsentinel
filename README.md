@@ -296,3 +296,31 @@ Built by **Ossian Ericson** · [GitHub](https://github.com/ossianericson/netsent
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+### Configure connectivity probe targets
+
+Open **Settings → Monitoring → Probe Targets** and enter your own Ping
+and TCP/TLS hosts, DNS lookup name,
+direct IPv4 resolvers and HTTP test URLs. Select **Save**, then restart any
+active logger or monitor. **Reset defaults** restores the stock values
+after saving. This changes only NetSentinel's test destinations, not your
+Windows or router DNS.
+
+For custom lists, the first Ping host is used by the quick connection check and traceroute.
+**What’s Wrong?**, Network Logger, the DNS benchmark and availability monitoring
+share these settings. The benchmark still includes your system DNS for
+comparison. Custom HTTP checks measure the configured endpoint rather than
+Windows' own offline indicator. Expand **Advanced destinations** to edit IPv6, extra HTTP checks, quick
+download/load tests, public IP lookup, and the DNS leak endpoint/zone. Those
+specialized checks need compatible endpoints: a downloadable resource, a
+plain IP response, or the DNS leak provider's JSON protocol, respectively.
+Explicit CLI targets and named service tests remain explicit overrides.
+
+The installed PowerShell collector reads the same profile through
+`NetSentinel-cli.exe probe-targets`. If the CLI is absent, it skips the
+public DNS tests rather than substituting different targets. The optional
+Windows service runs under its own account. To use the same profile, set
+`probe_settings_path` under `[logger]` in its service INI to the full path of a
+trusted `probe-settings.json` readable by that account, leave `targets` blank,
+and restart the service. Do not grant the service broad access to your
+profile. An existing logging session retains its original probe destinations.
