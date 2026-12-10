@@ -38,20 +38,46 @@ jobs:
           New-Item -ItemType Directory -Force "$installed/tools","$env:LOCALAPPDATA/NetSentinel" | Out-Null
           Copy-Item ./dist/NetSentinel-cli.exe "$installed/NetSentinel-cli.exe"
           Copy-Item ./tools/diagnose-network.ps1 "$installed/tools/diagnose-network.ps1"
-          $ps = Join-Path $PSHOME 'pwsh.exe'
+          $ps = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
           $collector = "$installed/tools/diagnose-network.ps1"
           $stock = & $ps -NoProfile -File $collector -ProbeTargetsOnly | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $stock.dns_name -ne 'www.google.com') { throw 'Stock profile was not loaded' }
-          $profile = @{dns_name='resolver.example.org'; dns_servers='192.0.2.53, 198.51.100.53'}
-          $profile | ConvertTo-Json | Set-Content -Encoding ascii "$env:LOCALAPPDATA/NetSentinel/probe-settings.json"
+          $sampleProfile = @{dns_name='resolver.example.org'; dns_servers='192.0.2.53, 198.51.100.53'}
+          $sampleProfile | ConvertTo-Json | Set-Content -Encoding ascii "$env:LOCALAPPDATA/NetSentinel/probe-settings.json"
           $custom = & $ps -NoProfile -File $collector -ProbeTargetsOnly | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $custom.dns_name -ne $profile.dns_name -or $custom.dns_servers -ne $profile.dns_servers) {
+          if ($LASTEXITCODE -ne 0 -or $custom.dns_name -ne $sampleProfile.dns_name -or $custom.dns_servers -ne $sampleProfile.dns_servers) {
             throw 'Collector did not load the effective profile'
           }
       - uses: actions/upload-artifact@v7
         with:
           name: NetSentinel-Windows-portable
           path: dist/NetSentinel.exe
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build and verify the standalone preview installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
+          $short = (git rev-parse --short HEAD)
+          & $iscc "/DPreviewBuild=$short" preview-packaging/PreviewSetup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = Resolve-Path './dist/NetSentinel-Probe-Preview-Setup.exe'
+          $dest = Join-Path $env:RUNNER_TEMP 'probe-preview-install'
+          $p = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dest`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          $installedGui = Join-Path $dest 'NetSentinel.exe'
+          if (-not (Test-Path (Join-Path $dest 'tools/diagnose-network.ps1'))) { throw 'Collector is missing from installer' }
+          $p = Start-Process -FilePath $installedGui -ArgumentList '--smoke' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  NetSentinel-Probe-Preview-Setup.exe" | Set-Content -Encoding ascii ./dist/SHA256.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NetSentinel-Windows-Preview-Installer
+          path: |
+            dist/NetSentinel-Probe-Preview-Setup.exe
+            dist/SHA256.txt
           if-no-files-found: error
           retention-days: 7
       - name: Full upstream test suite
