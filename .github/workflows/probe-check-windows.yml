@@ -1,0 +1,32 @@
+name: Windows probe settings verification
+on:
+  push:
+    branches: [verify/global-probe-settings]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install application dependencies
+        run: pip install -r requirements.txt
+      - name: Verify actual Settings form, persistent settings and probes
+        run: python -m pytest -q tests/test_probe_settings.py tests/test_layer_watch.py tests/test_network_logger_tcp.py tests/test_dns_correlator.py
+      - name: Build and smoke-test portable executable
+        run: |
+          python -m PyInstaller NetSentinel.spec
+          $p = Start-Process -FilePath .\dist\NetSentinel.exe -ArgumentList '--smoke' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: NetSentinel-Windows-portable
+          path: dist/NetSentinel.exe
+          if-no-files-found: error
+          retention-days: 7
