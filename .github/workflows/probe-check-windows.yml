@@ -7,7 +7,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 22
+    timeout-minutes: 35
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
@@ -16,9 +16,13 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install application dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt ruff
+      - name: Project lint gates
+        run: |
+          python -m ruff check . --select=F401,F811,F841
+          python tools/check_import_lint.py
       - name: Verify actual Settings form, persistent settings and probes
-        run: python -m pytest -q tests/test_probe_settings.py tests/test_layer_watch.py tests/test_network_logger_tcp.py tests/test_dns_correlator.py
+        run: python -m pytest -q tests/test_probe_settings.py tests/test_layer_watch.py tests/test_network_logger_tcp.py tests/test_dns_correlator.py tests/test_isp_vs_router_test.py tests/test_ipv6_health.py tests/test_path_mtu.py tests/test_load_burst.py tests/test_network_diagnostics.py tests/test_service_diagnostics.py tests/test_network_logger.py
       - name: Build and smoke-test portable executable
         run: |
           python -m PyInstaller NetSentinel.spec
@@ -30,3 +34,5 @@ jobs:
           path: dist/NetSentinel.exe
           if-no-files-found: error
           retention-days: 7
+      - name: Full upstream test suite
+        run: python -m pytest tests/ -q --tb=short
