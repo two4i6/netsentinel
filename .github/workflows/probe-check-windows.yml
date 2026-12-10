@@ -80,5 +80,17 @@ jobs:
             dist/SHA256.txt
           if-no-files-found: error
           retention-days: 7
+  full-regression:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install release verification dependencies
+        run: pip install -r requirements.txt pywin32
       - name: Full upstream test suite
         run: python -m pytest tests/ -q --tb=short
