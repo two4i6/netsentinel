@@ -28,6 +28,26 @@ jobs:
           python -m PyInstaller NetSentinel.spec
           $p = Start-Process -FilePath .\dist\NetSentinel.exe -ArgumentList '--smoke' -Wait -PassThru
           if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+      - name: Verify shipped PowerShell collector with the built CLI
+        shell: pwsh
+        run: |
+          python -m PyInstaller NetSentinelCLI.spec
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installed = Join-Path $env:RUNNER_TEMP 'probe-collector-installed'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'probe-collector-profile'
+          New-Item -ItemType Directory -Force "$installed/tools","$env:LOCALAPPDATA/NetSentinel" | Out-Null
+          Copy-Item ./dist/NetSentinel-cli.exe "$installed/NetSentinel-cli.exe"
+          Copy-Item ./tools/diagnose-network.ps1 "$installed/tools/diagnose-network.ps1"
+          $ps = Join-Path $PSHOME 'pwsh.exe'
+          $collector = "$installed/tools/diagnose-network.ps1"
+          $stock = & $ps -NoProfile -File $collector -ProbeTargetsOnly | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $stock.dns_name -ne 'www.google.com') { throw 'Stock profile was not loaded' }
+          $profile = @{dns_name='resolver.example.org'; dns_servers='192.0.2.53, 198.51.100.53'}
+          $profile | ConvertTo-Json | Set-Content -Encoding ascii "$env:LOCALAPPDATA/NetSentinel/probe-settings.json"
+          $custom = & $ps -NoProfile -File $collector -ProbeTargetsOnly | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $custom.dns_name -ne $profile.dns_name -or $custom.dns_servers -ne $profile.dns_servers) {
+            throw 'Collector did not load the effective profile'
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: NetSentinel-Windows-portable
